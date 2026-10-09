@@ -123,6 +123,12 @@ fn decrypt(key: &str, data: &str) -> GlobalResult<String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data)
         .hand_log(|err| error!("{err}"))?;
+    if bytes.len() < 32 || bytes.len() % 16 != 0 {
+        return Err(exception::GlobalError::new_sys_error(
+            "invalid AES-CBC payload length",
+            |err| error!("{err}"),
+        ));
+    }
     let cipher =
         AesCbc::new_from_slices(key.as_bytes(), &bytes[0..16]).hand_log(|err| error!("{err}"))?;
     let string = String::from_utf8(
@@ -144,6 +150,14 @@ pub fn default_decrypt(data: &str) -> GlobalResult<String> {
 
 #[cfg(test)]
 mod test {
+    #[test]
+    fn default_decrypt_rejects_truncated_or_unaligned_payloads() {
+        for length in [0, 1, 15, 16, 17, 31, 33] {
+            let encoded = base64::engine::general_purpose::STANDARD.encode(vec![0; length]);
+            assert!(default_decrypt(&encoded).is_err());
+        }
+    }
+
     use base64::Engine;
 
     use crate::utils::crypto::{

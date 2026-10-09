@@ -26,6 +26,7 @@ pub use serde_yaml;
 pub use sha2;
 
 pub mod artifact;
+pub mod bootstrap;
 pub mod bus;
 pub mod cache;
 pub mod daemon;
