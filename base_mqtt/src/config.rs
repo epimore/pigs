@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use base::serde::Deserialize;
+
 use crate::MqttError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,11 +37,58 @@ pub enum MqttQos {
     ExactlyOnce,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Deserialize)]
+#[serde(crate = "base::serde", default)]
+pub struct MqttTlsSettings {
+    pub enabled: bool,
+    #[serde(flatten)]
+    pub certificates: MqttTlsConfig,
+}
+
+impl Default for MqttTlsSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            certificates: MqttTlsConfig::default(),
+        }
+    }
+}
+
+impl MqttTlsSettings {
+    pub fn transport_config(&self) -> Option<MqttTlsConfig> {
+        self.enabled.then(|| self.certificates.clone())
+    }
+
+    pub fn validate(&self) -> Result<(), MqttError> {
+        if self.enabled {
+            self.certificates.validate()?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(crate = "base::serde")]
 pub struct MqttTlsConfig {
     pub ca_certificate_path: Option<PathBuf>,
     pub client_certificate_path: Option<PathBuf>,
     pub client_private_key_path: Option<PathBuf>,
+}
+
+impl MqttTlsConfig {
+    fn validate(&self) -> Result<(), MqttError> {
+        if self.client_certificate_path.is_some() != self.client_private_key_path.is_some() {
+            return Err(MqttError::InvalidConfig(
+                "client certificate and private key must be configured together".to_string(),
+            ));
+        }
+        if self.ca_certificate_path.is_none() && self.client_certificate_path.is_some() {
+            return Err(MqttError::InvalidConfig(
+                "custom client authentication requires an explicit CA certificate".to_string(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -160,20 +209,8 @@ impl MqttClientConfig {
                 "session_expiry requires MQTT v5".to_string(),
             ));
         }
-        if let Some(tls) = &self.tls
-            && (tls.client_certificate_path.is_some() != tls.client_private_key_path.is_some())
-        {
-            return Err(MqttError::InvalidConfig(
-                "client certificate and private key must be configured together".to_string(),
-            ));
-        }
-        if let Some(tls) = &self.tls
-            && tls.ca_certificate_path.is_none()
-            && tls.client_certificate_path.is_some()
-        {
-            return Err(MqttError::InvalidConfig(
-                "custom client authentication requires an explicit CA certificate".to_string(),
-            ));
+        if let Some(tls) = &self.tls {
+            tls.validate()?;
         }
         if let Some(will) = &self.last_will
             && will.topic.trim().is_empty()
@@ -189,6 +226,41 @@ impl MqttClientConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tls_defaults_on_and_can_be_explicitly_disabled() {
+        let defaults: MqttTlsSettings = base::serde_yaml::from_str("{}").unwrap();
+        assert!(
+            defaults
+                .transport_config()
+                .unwrap()
+                .ca_certificate_path
+                .is_none()
+        );
+        let plaintext: MqttTlsSettings = base::serde_yaml::from_str("enabled: false").unwrap();
+        assert!(plaintext.transport_config().is_none());
+        let custom: MqttTlsSettings =
+            base::serde_yaml::from_str("ca_certificate_path: broker.pem").unwrap();
+        assert_eq!(
+            custom.transport_config().unwrap().ca_certificate_path,
+            Some("broker.pem".into())
+        );
+    }
+
+    #[test]
+    fn unreadable_tls_certificate_does_not_fall_back_to_plaintext() {
+        let mut config = valid_config();
+        config.tls = Some(MqttTlsConfig {
+            ca_certificate_path: Some(
+                concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml/missing.pem").into(),
+            ),
+            ..Default::default()
+        });
+        assert!(matches!(
+            crate::MqttRuntime::new(config, Vec::new()),
+            Err(MqttError::TlsFile { .. })
+        ));
+    }
 
     fn valid_config() -> MqttClientConfig {
         MqttClientConfig {

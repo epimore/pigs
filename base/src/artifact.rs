@@ -17,7 +17,6 @@ pub struct ArtifactDownloadPolicy {
     pub allowed_hosts: HashSet<String>,
     pub max_bytes: u64,
     pub total_timeout: Duration,
-    pub allow_loopback_http: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -394,13 +393,10 @@ fn validate_request(
             "artifact URL has no host",
         )
     })?;
-    let loopback_http = policy.allow_loopback_http
-        && url.scheme() == "http"
-        && matches!(host, "127.0.0.1" | "::1" | "localhost");
-    if url.scheme() != "https" && !loopback_http {
+    if !matches!(url.scheme(), "http" | "https") {
         return Err(ArtifactError::new(
             ArtifactErrorKind::Denied,
-            "artifact URL must use HTTPS",
+            "artifact URL must use HTTP or HTTPS",
         ));
     }
     if !policy.allowed_hosts.contains(host) {
@@ -466,7 +462,6 @@ mod tests {
             allowed_hosts: HashSet::from(["127.0.0.1".to_string()]),
             max_bytes: 1024,
             total_timeout: timeout,
-            allow_loopback_http: true,
         }
     }
 
@@ -520,7 +515,6 @@ mod tests {
             allowed_hosts: HashSet::from(["artifacts.example.com".to_string()]),
             max_bytes: 1024,
             total_timeout: Duration::from_secs(1),
-            allow_loopback_http: false,
         };
         let request = VerifiedArtifactRequest {
             url: "https://evil.example.com/bundle".to_string(),
@@ -536,6 +530,32 @@ mod tests {
                 .kind(),
             ArtifactErrorKind::InvalidConfiguration
         );
+    }
+
+    #[test]
+    fn artifact_protocol_and_host_allowlist_are_independent() {
+        let policy = ArtifactDownloadPolicy {
+            staging_root: std::env::temp_dir(),
+            allowed_hosts: HashSet::from(["192.0.2.10".into()]),
+            max_bytes: 1024,
+            total_timeout: Duration::from_secs(1),
+        };
+        for scheme in ["http", "https"] {
+            validate_request(
+                &hash_request(format!("{scheme}://192.0.2.10/package"), b"x"),
+                &policy,
+            )
+            .unwrap();
+            assert_eq!(
+                validate_request(
+                    &hash_request(format!("{scheme}://192.0.2.11/package"), b"x"),
+                    &policy
+                )
+                .unwrap_err()
+                .kind(),
+                ArtifactErrorKind::Denied
+            );
+        }
     }
 
     #[tokio::test]
@@ -677,11 +697,9 @@ mod tests {
             .unwrap_err();
             assert_eq!(error.kind(), kind);
         }
-        let mut https_only = policy.clone();
-        https_only.allow_loopback_http = false;
         let error = download_verify_hash_and_stage(
-            &hash_request("http://127.0.0.1/artifact".to_string(), b"x"),
-            &https_only,
+            &hash_request("ftp://127.0.0.1/artifact".to_string(), b"x"),
+            &policy,
             CancellationToken::new(),
         )
         .await

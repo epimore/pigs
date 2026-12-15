@@ -45,6 +45,9 @@ inventory = "0.3"
 paste = "1.0"
 ed25519-dalek = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+axum = { version = "0.8", optional = true }
+axum-server = { version = "0.8", features = ["tls-rustls-no-provider"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
 
 # Unix-like 系统（Linux + macOS）
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
@@ -59,3 +62,4 @@ serde_json = "1.0.124"
 [features]
 default = []
 net = []
+web = ["dep:axum", "dep:axum-server", "dep:rustls"]

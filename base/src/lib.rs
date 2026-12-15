@@ -33,3 +33,5 @@ pub mod daemon;
 pub mod err;
 #[cfg(feature = "net")]
 pub mod net;
+#[cfg(feature = "web")]
+pub mod web;
