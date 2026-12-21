@@ -220,11 +220,6 @@ fn build_conf_constructor(attr: ConAttr, ast: &DeriveInput) -> proc_macro2::Toke
             #fn_body_prefix
             Ok(#fn_body_data_type)
         }
-
-        #[deprecated(note = "use try_conf")]
-        fn conf() -> Self {
-            Self::try_conf().expect("load typed service configuration failed")
-        }
     }
 }
 

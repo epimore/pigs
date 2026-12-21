@@ -125,18 +125,8 @@ where
     }
 }
 
-#[deprecated(note = "use try_get_config")]
-pub fn get_config() -> Arc<String> {
-    try_get_config().expect("service configuration has not yet been initialized")
-}
-
 pub fn try_get_config() -> Result<Arc<String>, ConfigError> {
     CONF.get().cloned().ok_or(ConfigError::NotInitialized)
-}
-
-#[deprecated(note = "use try_init_cfg")]
-pub fn init_cfg(path: String) {
-    try_init_cfg(path).expect("initialize service configuration failed")
 }
 
 pub fn try_init_cfg(path: impl AsRef<Path>) -> Result<(), ConfigError> {
