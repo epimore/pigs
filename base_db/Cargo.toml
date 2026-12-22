@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.95"
 
 [dependencies]
-base = { path = "../base" }
+base = { path = "../base", optional = true }
 thiserror = { workspace = true }
 sqlx = { version = "0.9", optional = true, default-features = false, features = ["runtime-tokio", "tls-rustls", "chrono", "derive", "mysql-rsa"] }
 
@@ -14,7 +14,7 @@ default = ["mysql"]
 mysql = ["dep:sqlx", "sqlx/mysql"]
 sqlite = ["dep:sqlx", "sqlx/sqlite"]
 sqlite-bundled = ["sqlite"]
-net = ["base/net"]
+net = ["dep:base", "base/net"]
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

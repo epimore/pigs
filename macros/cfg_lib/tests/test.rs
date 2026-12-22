@@ -106,7 +106,7 @@ mod test1 {
         fn _field_check(&self) -> Result<(), FieldCheckError> {
             if self.logging && self.metrics {
                 let err_msg = "logging and metrics can't be true at the same time".to_string();
-                println!("{}", &err_msg);
+                println!("{err_msg}");
                 // return Err(FieldCheckError::BizError(err_msg));
             }
             Ok(())

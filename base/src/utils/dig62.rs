@@ -71,7 +71,6 @@ pub fn de(num62: &str) -> GlobalResult<String> {
     let mut i = 1; //跳过header
     while i < chars.len() {
         let mut circle = 0;
-        let a_ch;
 
         if chars[i].is_ascii_digit() {
             circle = *d_dic_map.get(&chars[i]).ok_or_else(|| {
@@ -84,11 +83,8 @@ pub fn de(num62: &str) -> GlobalResult<String> {
                     |msg| error!("{msg}"),
                 ));
             }
-            a_ch = chars[i];
-        } else {
-            a_ch = chars[i];
         }
-        let index = *a_dic_map.get(&a_ch).ok_or_else(|| {
+        let index = *a_dic_map.get(&chars[i]).ok_or_else(|| {
             GlobalError::new_sys_error("Illegal alphabet character", |msg| error!("{msg}"))
         })?;
         let val = circle * 52 + index;
