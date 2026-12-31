@@ -1,5 +1,8 @@
 use crate::DatabaseError;
 
+#[cfg(feature = "mysql")]
+pub mod journal;
+
 #[derive(Debug, Clone, Copy)]
 pub struct Migration {
     pub version: i64,
@@ -56,6 +59,17 @@ pub async fn run_mysql_migrations(
     )
     .execute(pool)
     .await?;
+    // The legacy runner cannot decide whether a journal entry is complete.
+    let journal: i64 = crate::sqlx::query_scalar(
+        "SELECT COUNT(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='_base_db_migrations' AND COLUMN_NAME='status'",
+    ).fetch_one(pool).await?;
+    if journal != 0 {
+        return Err(crate::sqlx::Error::Protocol(
+            "extended migration journal requires its own runner".into(),
+        )
+        .into());
+    }
     for migration in migrations {
         let mut transaction = pool.begin().await?;
         let existing = crate::sqlx::query_scalar::<_, String>(
